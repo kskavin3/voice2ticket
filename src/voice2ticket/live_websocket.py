@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -20,7 +21,7 @@ async def bridge_live_websocket(
     backend: LiveBackend,
     workflow: VisitWorkflow,
     events: list[ActionEvent],
-    *, allow_text: bool = False,
+    *, allow_text: bool = False, checkpoint: Callable[[], None] | None = None,
 ) -> None:
     await websocket.accept()
     try:
@@ -32,7 +33,8 @@ async def bridge_live_websocket(
             )
             incoming = asyncio.create_task(_browser_to_live(websocket, live_session, executor, allow_text))
             outgoing = asyncio.create_task(
-                _live_to_browser(websocket, live_session, executor, getattr(backend, "standard_live_pricing", False))
+                _live_to_browser(websocket, live_session, executor, getattr(backend, "standard_live_pricing", False),
+                                 checkpoint)
             )
             try:
                 done, _ = await asyncio.wait(
@@ -96,6 +98,7 @@ async def _live_to_browser(
     session: LiveSession,
     executor: VoiceToolExecutor,
     priced: bool,
+    checkpoint: Callable[[], None] | None = None,
 ) -> None:
     async def run_tool(name, arguments):
         operation = asyncio.create_task(asyncio.to_thread(executor.execute, name, arguments))
@@ -104,6 +107,8 @@ async def _live_to_browser(
         except asyncio.CancelledError:
             await operation
             raise
+        if checkpoint:
+            await asyncio.to_thread(checkpoint)
         await websocket.send_json({"type": "tool_result", "data": {"name": name, "response": result}})
         return result
 
@@ -137,6 +142,8 @@ async def _live_to_browser(
                 await run_tool("commit_update", {})
                 await websocket.send_json({"type": "workflow_state", "data": executor.state_payload()})
             executor.finish_audio_turn()
+            if checkpoint:
+                await asyncio.to_thread(checkpoint)
         if event.binary:
             await websocket.send_bytes(event.data)
         else:

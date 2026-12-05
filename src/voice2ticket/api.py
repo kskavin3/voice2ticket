@@ -1,18 +1,18 @@
 """FastAPI service for the Voice2Ticket workflow."""
 
-from dataclasses import asdict, dataclass, field
+import asyncio
+from contextlib import ExitStack
+from dataclasses import asdict
 import os
 from pathlib import Path
-from threading import Lock
 from typing import Annotated, Any
-from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, WebSocket
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from voice2ticket.action_log import ActionEvent, InstrumentedConnector
+from voice2ticket.store import PostgresSessionStore, SessionRecord, SessionStore
 from voice2ticket.connectors.base import WorkOrderConnector
 from voice2ticket.connectors.jira import JiraConnector, JiraError, ProjectNotVisible
 from voice2ticket.connectors.memory import MemoryConnector
@@ -23,8 +23,8 @@ from voice2ticket.session import (
     ApprovalRequiredError,
     IncompleteDraftError,
     InvalidTransitionError,
+    VisitState,
 )
-from voice2ticket.workflow import VisitWorkflow
 
 
 class SearchRequest(BaseModel):
@@ -52,44 +52,14 @@ class CommitRequest(BaseModel):
     approval_quote: str = Field(min_length=1, max_length=200)
 
 
-@dataclass(slots=True)
-class SessionRecord:
-    workflow: VisitWorkflow
-    events: list[ActionEvent] = field(default_factory=list)
-    writer: Lock = field(default_factory=Lock)
-
-
-class SessionStore:
-    def __init__(self, connector: WorkOrderConnector) -> None:
-        self._connector = connector
-        self._sessions: dict[str, SessionRecord] = {}
-        self._lock = Lock()
-
-    def create(self) -> tuple[str, SessionRecord]:
-        session_id = uuid4().hex
-        events: list[ActionEvent] = []
-        record = SessionRecord(
-            workflow=VisitWorkflow(InstrumentedConnector(self._connector, events)),
-            events=events,
-        )
-        with self._lock:
-            self._sessions[session_id] = record
-        return session_id, record
-
-    def get(self, session_id: str) -> SessionRecord:
-        with self._lock:
-            try:
-                return self._sessions[session_id]
-            except KeyError as error:
-                raise HTTPException(status_code=404, detail="Unknown session") from error
-
-
 def create_app(
     connector: WorkOrderConnector | None = None,
     live_backend: LiveBackend | None = None,
+    *, database_url: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Voice2Ticket", version="0.1.0")
-    store = SessionStore(connector or MemoryConnector())
+    tickets = connector or MemoryConnector()
+    store = PostgresSessionStore(tickets, database_url) if database_url else SessionStore(tickets)
     app.state.session_store = store
     selected_live_backend = live_backend or MockLiveBackend()
     web_root = Path(__file__).resolve().parent / "web"
@@ -105,15 +75,11 @@ def create_app(
         connector is None or isinstance(connector, MemoryConnector)
     )
 
-    def demo_writer(record: SessionDependency):
+    def demo_writer(session_id: str):
         if not demo_controls:
             raise HTTPException(403, "Visit actions require a live voice session.")
-        if not record.writer.acquire(blocking=False):
-            raise HTTPException(409, "Another visit action is in progress.")
-        try:
+        with store.write(session_id) as record:
             yield record
-        finally:
-            record.writer.release()
 
     DemoWriter = Annotated[SessionRecord, Depends(demo_writer)]
 
@@ -129,32 +95,31 @@ def create_app(
     def create_session(language: str = "en") -> dict[str, Any]:
         if language not in LANGUAGES:
             raise HTTPException(status_code=422, detail="Unsupported language")
-        session_id, record = store.create()
-        record.workflow.language = language
+        session_id, record = store.create(language)
         return {"session_id": session_id, "state": record.workflow.session.state,
                 "model": selected_live_backend.model,
                 "sample_tickets": connector is None or isinstance(connector, MemoryConnector)}
 
     @app.websocket("/ws/live/{session_id}")
     async def live_socket(websocket: WebSocket, session_id: str) -> None:
+        stack = ExitStack()
         try:
-            record = store.get(session_id)
-        except HTTPException:
-            # Accept first so browsers receive the close code instead of a generic handshake failure.
+            record = await asyncio.to_thread(stack.enter_context, store.write(session_id))
+        except HTTPException as error:
             await websocket.accept()
-            await websocket.close(code=4404, reason="Unknown session")
-            return
-        if not record.writer.acquire(blocking=False):
-            await websocket.accept()
-            await websocket.close(code=1013, reason="Visit in use")
+            await websocket.close(code=4404 if error.status_code == 404 else 1013, reason=error.detail)
             return
         try:
+            if record.checkpoint and record.workflow.session.state is VisitState.READBACK:
+                # A previous function may have stopped midway through spoken playback.
+                record.workflow.stage_update()
+                await asyncio.to_thread(record.checkpoint)
             await bridge_live_websocket(
                 websocket, selected_live_backend, record.workflow, record.events,
-                allow_text=demo_controls,
+                allow_text=demo_controls, checkpoint=record.checkpoint,
             )
         finally:
-            record.writer.release()
+            await asyncio.to_thread(stack.close)
 
     @app.get("/api/sessions/{session_id}")
     def get_session(record: SessionDependency) -> dict[str, Any]:
@@ -256,7 +221,10 @@ def create_configured_app() -> FastAPI:
         )
     else:
         connector = MemoryConnector()
-    return create_app(connector=connector, live_backend=configured_live_backend)
+    database_url = os.getenv('VOICE2TICKET_DATABASE_URL') or os.getenv('DATABASE_URL_UNPOOLED')
+    if os.getenv('VERCEL') == '1' and not database_url:
+        raise RuntimeError('Set VOICE2TICKET_DATABASE_URL to a direct Postgres URL on Vercel.')
+    return create_app(connector=connector, live_backend=configured_live_backend, database_url=database_url)
 
 
 app = create_configured_app()

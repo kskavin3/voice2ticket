@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -256,10 +257,17 @@ class GeminiLiveBackend:
             and settings.location != "global"
         )
         if settings.backend == "agent_platform":
+            credentials = None
+            if account_json := os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON"):
+                from google.oauth2.service_account import Credentials
+                credentials = Credentials.from_service_account_info(
+                    json.loads(account_json), scopes=["https://www.googleapis.com/auth/cloud-platform"]
+                )
             self._client = genai.Client(
                 vertexai=True,
                 project=settings.project,
                 location=settings.location,
+                credentials=credentials,
             )
         elif settings.backend == "developer":
             self._client = genai.Client(api_key=settings.api_key)

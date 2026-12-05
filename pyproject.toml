@@ -11,12 +11,12 @@ dependencies = [
   "fastapi>=0.115,<1.0",
   "python-dotenv>=1.0,<2.0",
   "uvicorn[standard]>=0.34,<1.0",
+  "google-genai>=3.7,<4",
+  "psycopg[binary]>=3.2,<4",
 ]
 
 [project.optional-dependencies]
-gemini = [
-  "google-genai>=3.7,<4",
-]
+gemini = []  # Retained for existing install commands.
 dev = [
   "httpx2>=2.17,<3.0",
 ]

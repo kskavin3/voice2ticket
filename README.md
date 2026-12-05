@@ -16,6 +16,24 @@ The safety rule is enforced in application code: no connector may write to a
 ticket until the staged update has been read back and the technician's very
 next utterance is an unambiguous approval.
 
+## Deploy on Vercel
+
+The frontend, FastAPI endpoints and live voice WebSocket run together in one Vercel project. Hosted visits use PostgreSQL so a new function instance can resume the same draft. Local development uses memory unless a database URL is configured.
+
+1. Import [kskavin3/voice2ticket](https://github.com/kskavin3/voice2ticket) in [Vercel New Project](https://vercel.com/new). Select the repository root and the **FastAPI** framework preset. Keep the default build and output settings and enable **Fluid compute** for WebSockets.
+2. Provision PostgreSQL, for example Neon from Vercel Marketplace. Run [scripts/vercel-schema.sql](scripts/vercel-schema.sql) once in the database SQL editor. Set **VOICE2TICKET_DATABASE_URL** to its **direct, unpooled** connection string with SSL enabled. A connected integration that supplies **DATABASE_URL_UNPOOLED** also works. The app holds a session-level database lock while the voice socket is open. Budget one direct connection per active socket. Use a separate database or branch for previews.
+3. Choose a voice backend in **Project Settings → Environment Variables**. For a first smoke test, use `LIVE_BACKEND=mock` and leave the Jira settings empty. For real speech, use one of the configurations below. Enter credentials as sensitive, server-side values.
+
+   | Voice service | Environment variables |
+   | --- | --- |
+   | Google Cloud Agent Platform (same mode as the local live preview) | `LIVE_BACKEND=agent_platform`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, and `LIVE_MODEL` from your working setup. Configure Google Application Default Credentials through your hosting identity, or supply the authorized service account JSON as the sensitive value of `GOOGLE_SERVICE_ACCOUNT_JSON`. |
+   | Gemini Developer API | `LIVE_BACKEND=developer`, `GEMINI_API_KEY`, and `LIVE_MODEL` set to a Live audio model available to that key. |
+
+4. For real tickets, configure deployment protection for the intended audience across both production and previews before adding `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, and `JIRA_PROJECT_KEY`. The app uses one Jira identity for visitors. Use a dedicated test project for previews. Scope variables to the intended Vercel environment, then deploy or redeploy after changing them.
+5. Open `/health` and check for `{"status":"ok"}`. Open the homepage, allow microphone access and press **Talk**. Mock mode acknowledges captured audio. In live mode search for a known work order, review a draft, and approve a test report. Verify it in Jira under **Activity → Comments**. If the function duration ends mid-visit, press **Talk** in the same tab to reconnect. Request a fresh read-back before approving. Reloading the page starts a new visit.
+
+The database contains visit details and action history. Restrict database access and set retention for the deployment. [Vercel FastAPI deployment guide](https://vercel.com/docs/frameworks/backend/fastapi) · [Vercel WebSocket lifecycle](https://vercel.com/docs/functions/websockets)
+
 ## Development
 
 Requires Python 3.11 or newer.
