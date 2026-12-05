@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
@@ -104,14 +105,26 @@ class PostgresSessionStore:
         return connect(self.url, autocommit=True, connect_timeout=8)
 
     def create(self, language="en"):
+        from psycopg.errors import UndefinedTable
         from psycopg.types.json import Jsonb
         events = []
         record = SessionRecord(VisitWorkflow(InstrumentedConnector(self.connector, events),
                                              language=language), events)
         session_id = uuid4().hex
         with self._connect() as db:
-            db.execute("INSERT INTO voice2ticket_visits (id, data) VALUES (%s, %s)",
-                       (session_id, Jsonb(_snapshot(record))))
+            insert = "INSERT INTO voice2ticket_visits (id, data) VALUES (%s, %s)"
+            values = (session_id, Jsonb(_snapshot(record)))
+            try:
+                db.execute(insert, values)
+            except UndefinedTable:
+                with db.transaction():
+                    # Serialize first visits from separate function instances on a new database.
+                    db.execute("SELECT pg_advisory_xact_lock(26853, 1)")
+                    schema = Path(__file__).with_name("vercel-schema.sql")
+                    if not schema.is_file():
+                        schema = Path(__file__).resolve().parents[2] / "scripts" / "vercel-schema.sql"
+                    db.execute(schema.read_text(encoding="utf-8"))
+                    db.execute(insert, values)
         return session_id, record
 
     def _read(self, db, session_id):

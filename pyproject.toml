@@ -29,4 +29,5 @@ packages = ["src/voice2ticket"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "web" = "voice2ticket/web"
+"scripts/vercel-schema.sql" = "voice2ticket/vercel-schema.sql"
 

@@ -20,7 +20,7 @@ class HostedVisitTests(unittest.TestCase):
         self.assertEqual(_snapshot(restored), _snapshot(record))
         self.assertEqual(restored.workflow.session.operation_id, workflow.session.operation_id)
 
-    @unittest.skipUnless(os.getenv("V2T_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database with the schema installed")
+    @unittest.skipUnless(os.getenv("V2T_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     def test_two_instances_share_voice_visits_and_lock(self):
         url = os.environ["V2T_TEST_DATABASE_URL"]
         first = TestClient(create_app(database_url=url))
