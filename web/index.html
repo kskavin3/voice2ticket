@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d1019" />
+    <title>Voice to Ticket</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body data-mode="connecting" data-visit="idle">
+    <header class="app-bar">
+      <div class="wordmark" role="img" aria-label="Voice to Ticket">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">Voice<svg class="brand-sync" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M3.2 5.8a5.2 5.2 0 0 1 9.3-.6l.7 1.2m0-3.5v3.5H9.7M12.8 10.2a5.2 5.2 0 0 1-9.3.6l-.7-1.2m0 3.5V9.6h3.5"/>
+        </svg>Ticket</span>
+      </div>
+      <span class="app-context" data-i18n="workspace">Field workspace</span>
+      <span class="connection" role="status"><i aria-hidden="true"></i><span id="connection-label" data-i18n="connecting">Connecting</span></span>
+    </header>
+
+    <main class="workspace">
+      <div class="session-column">
+        <section class="studio" aria-labelledby="voice-title">
+          <div class="studio-heading">
+            <p class="session-label"><span class="sound-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-i18n="session">Voice session</span></p>
+            <h1 id="voice-title"><span id="title-lead" data-i18n="readyLead">Talk through</span> <em id="title-focus" data-i18n="readyFocus">your field visit.</em></h1>
+          </div>
+          <div class="voice-orb" aria-hidden="true"><canvas id="voice-wave" class="voice-wave"></canvas></div>
+          <div class="studio-controls">
+            <button id="voice-button" class="voice-button" type="button" disabled>
+              <span class="microphone" aria-hidden="true"></span>
+              <span id="voice-label" data-i18n="connecting">Connecting…</span>
+            </button>
+            <span id="voice-hint" data-i18n="micOff" class="voice-hint" role="status">Microphone off</span>
+          </div>
+          <div id="message" class="message hidden" role="alert"></div>
+        </section>
+
+        <section class="dialogue" aria-labelledby="conversation-title">
+          <h2 id="conversation-title" data-i18n="conversation">Conversation</h2>
+          <div id="transcript" class="transcript" role="log" aria-labelledby="conversation-title" aria-live="polite">
+            <div class="empty example">
+              <span class="quote" aria-hidden="true">“</span>
+              <div><span class="caption" data-i18n="try">Try saying</span><p data-i18n="example">Find the water pump at Indiranagar.</p></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="notes" aria-labelledby="notes-title">
+        <header class="notes-header">
+          <span class="note-icon" aria-hidden="true"><i></i></span>
+          <h2 id="notes-title" data-i18n="notes">Visit notes</h2>
+        </header>
+        <div class="note-body">
+          <div class="note-section">
+            <h3 data-i18n="order">Work order</h3>
+            <p id="selected-ticket" data-i18n="awaitMatch">Awaiting a match</p>
+            <p id="ticket-details" hidden></p>
+            <div id="candidates" class="candidates" aria-live="polite"></div>
+          </div>
+          <div class="note-section">
+            <h3 data-i18n="report">Visit report</h3>
+            <dl id="draft-grid" class="report-fields"></dl>
+            <p id="missing-fields" class="missing-fields"></p>
+          </div>
+          <div id="approval-panel" data-i18n="approval" class="approval-panel hidden" role="status">
+            Listen to the read-back, then say yes or give a correction.
+          </div>
+          <div class="note-footer"><span class="state-dot" aria-hidden="true"></span><span id="state-pill" data-i18n="IDLE" role="status">Awaiting visit</span></div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="page-footer">
+      <div class="language-guide">
+        <div class="lang"><span aria-hidden="true" class="globe"></span><span lang="en">English</span> · <span lang="hi">हिन्दी</span> · <span lang="kn">ಕನ್ನಡ</span> · <span lang="ta">தமிழ்</span> · <span lang="te">తెలుగు</span> · <span lang="ml">മലയാളം</span></div>
+        <p data-i18n="languageHint">To switch languages, say “Speak Hindi.”</p>
+      </div>
+      <span id="mode-label" data-i18n="connecting" role="status">Connecting</span>
+    </footer>
+    <section id="diagnostics" class="diagnostics" aria-labelledby="activity-title" hidden>
+      <h2 id="activity-title" data-i18n="activity">Session activity</h2>
+      <div class="metrics">
+        <span><span data-i18n="replies">Replies</span> <strong id="turn-count">0</strong></span>
+        <span><span data-i18n="actions">Actions</span> <strong id="tool-count">0</strong></span>
+        <span><span data-i18n="tokens">Tokens</span> <strong id="token-count">—</strong></span>
+        <span><span data-i18n="estimatedCost">Estimated cost</span> <strong id="visit-cost">—</strong></span>
+        <span id="latency-label"></span>
+      </div>
+      <div id="activity-log"></div>
+    </section>
+    <script src="/static/wave.js" defer></script>
+    <script src="/static/messages.js" defer></script>
+    <script src="/static/i18n.js" defer></script>
+    <script src="/static/speech-turn.js" defer></script>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,91 @@
+"""Per-session action and latency logging."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, is_dataclass
+from datetime import UTC, datetime
+from time import perf_counter
+from typing import Any, Callable
+
+from voice2ticket.connectors.base import WorkOrderConnector
+
+
+@dataclass(frozen=True, slots=True)
+class ActionEvent:
+    name: str
+    args: dict[str, Any]
+    result: Any
+    elapsed_ms: float
+    timestamp: str
+    error: str | None = None
+
+    @staticmethod
+    def now_timestamp() -> str:
+        return datetime.now(UTC).isoformat()
+
+
+def _serializable(value: Any) -> Any:
+    if is_dataclass(value) and not isinstance(value, type):
+        return asdict(value)
+    if isinstance(value, list):
+        return [_serializable(item) for item in value]
+    return value
+
+
+class InstrumentedConnector:
+    def __init__(self, connector: WorkOrderConnector, events: list[ActionEvent]) -> None:
+        self._connector = connector
+        self._events = events
+
+    def _call(self, name: str, args: dict[str, Any], operation: Callable[[], Any]) -> Any:
+        started = perf_counter()
+        try:
+            result = operation()
+        except Exception as error:
+            self._record(name, args, None, started, str(error))
+            raise
+        self._record(name, args, result, started)
+        return result
+
+    def _record(
+        self,
+        name: str,
+        args: dict[str, Any],
+        result: Any,
+        started: float,
+        error: str | None = None,
+    ) -> None:
+        self._events.append(
+            ActionEvent(
+                name=name,
+                args=_serializable(args),
+                result=_serializable(result),
+                elapsed_ms=round((perf_counter() - started) * 1000, 2),
+                timestamp=ActionEvent.now_timestamp(),
+                error=error,
+            )
+        )
+
+    def search(self, site=None, asset=None, symptom=None, work_order_number=None):
+        args = {"site": site, "asset": asset, "symptom": symptom}
+        if work_order_number is not None:
+            args["work_order_number"] = work_order_number
+        return self._call("search_work_orders", args, lambda: self._connector.search(**args))
+
+    def get(self, key):
+        return self._call("get_work_order", {"key": key}, lambda: self._connector.get(key))
+
+    def available_transitions(self, key):
+        return self._call(
+            "available_transitions",
+            {"key": key},
+            lambda: self._connector.available_transitions(key),
+        )
+
+    def apply_update(self, key, update):
+        return self._call(
+            "commit_update",
+            {"key": key, "update": update},
+            lambda: self._connector.apply_update(key, update),
+        )
+
