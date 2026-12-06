@@ -57,10 +57,15 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "read_ticket_comments",
+        "description": "Read recent visible activity comments on the currently selected work order. Use to fetch visit details or fill the report from ticket history.",
+        "parameters_json_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
         "name": "stage_update",
         "description": (
             "Save facts from the spoken visit report in server memory. Send only "
-            "fields the technician actually stated. Call again for corrections."
+            "fields stated by the technician or explicitly documented in comments the technician asked to use. Call again for corrections."
         ),
         "parameters_json_schema": {
             "type": "object",
@@ -243,6 +248,11 @@ class VoiceToolExecutor:
             if arguments.get("key") not in self.workflow.candidates:
                 raise ValueError("Select a work order returned by the latest search.")
             return asdict(self.workflow.select_work_order(arguments["key"]))
+        if name == "read_ticket_comments":
+            key = self.workflow.session.ticket_key
+            if not key:
+                raise ValueError("Select the work order before reading its comments.")
+            return self.workflow.connector.recent_comments(key)
         if name == "stage_update":
             missing = self.workflow.stage_update(**arguments)
             return {"missing_fields": missing, "draft": self.workflow.session.draft.to_dict()}

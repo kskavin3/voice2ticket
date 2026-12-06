@@ -75,6 +75,9 @@ class InstrumentedConnector:
     def get(self, key):
         return self._call("get_work_order", {"key": key}, lambda: self._connector.get(key))
 
+    def recent_comments(self, key):
+        return self._connector.recent_comments(key)
+
     def available_transitions(self, key):
         return self._call(
             "available_transitions",

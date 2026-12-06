@@ -31,6 +31,29 @@ def connector_with(*responses: tuple[int, Any]) -> tuple[JiraConnector, FakeTran
 
 
 class JiraConnectorTests(unittest.TestCase):
+    def test_selected_ticket_comments_read_embedded_jira_report_without_writes(self):
+        from voice2ticket.voice_tools import VoiceToolExecutor
+        from voice2ticket.workflow import VisitWorkflow
+
+        issue = {"key": "FIELD-2", "fields": {}}
+        page = {"total": 1, "comments": [{"id": "77", "body": {"type": "doc", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "Hours: 2"}]}]}}]}
+        connector, transport = connector_with((200, issue), (200, {"fields": {"comment": page}}))
+        workflow = VisitWorkflow(connector)
+        executor = VoiceToolExecutor(workflow, [])
+        self.assertFalse(executor.execute("read_ticket_comments")["ok"])
+        workflow.select_work_order("FIELD-2")
+        result = executor.execute("read_ticket_comments")
+        self.assertEqual(result["result"]["comments"][0]["body"], "Hours: 2")
+        self.assertFalse(result["visit"]["approval_captured"])
+        self.assertEqual([c[0] for c in transport.calls], ["GET", "GET"])
+
+    def test_partial_comment_page_fetches_latest_visible_activity(self):
+        connector, transport = connector_with((200, {"fields": {"comment": {"comments": [], "total": 2}}}),
+            (200, {"total": 2, "comments": [{"id": "2", "body": "Checked valve"}]}))
+        self.assertEqual(connector.recent_comments("FIELD-2")["comments"][0]["id"], "2")
+        self.assertEqual(parse_qs(urlparse(transport.calls[-1][1]).query)["orderBy"], ["-created"])
+
     def test_spoken_title_number_returns_hose_and_required_quantity(self):
         from voice2ticket.voice_tools import VoiceToolExecutor
         from voice2ticket.workflow import VisitWorkflow

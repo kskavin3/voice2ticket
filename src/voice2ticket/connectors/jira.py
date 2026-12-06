@@ -199,6 +199,20 @@ class JiraConnector:
         )
         return self._work_order(data)
 
+    def recent_comments(self, key: str) -> dict:
+        path = f"/rest/api/3/issue/{key}"
+        fields = self._request("GET", path, query={"fields": "comment"})["fields"]
+        page = fields.get("comment")
+        if page is None or len(page["comments"]) < page["total"]:
+            page = self._request("GET", path + "/comment", query={"orderBy": "-created", "maxResults": 20})
+        items = sorted(page["comments"], key=lambda item: item.get("created", ""), reverse=True)
+        comments = []
+        for item in items[:20]:
+            body = _description(item["body"]).strip()
+            comments.append({"id": item["id"], "created": item.get("created"),
+                             "body": body[:3000], "truncated": len(body) > 3000})
+        return {"comments": comments, "total": page["total"]}
+
     def available_transitions(self, key: str) -> list[str]:
         data = self._request("GET", f"/rest/api/3/issue/{key}/transitions")
         return [transition["name"] for transition in data.get("transitions", [])]

@@ -64,6 +64,16 @@ class MemoryConnector:
         self.get(key)
         return ["In Progress", "Done"]
 
+    def recent_comments(self, key: str) -> dict:
+        self.get(key)
+        update = self.updates.get(key)
+        comments = []
+        if update:
+            comments.append({"id": update.operation_id, "work_done": update.work_done,
+                             "parts_used": update.parts_used, "hours": update.hours,
+                             "outcome": update.outcome, "followup": update.followup})
+        return {"comments": comments, "total": len(comments)}
+
     def apply_update(self, key: str, update: WorkOrderUpdate) -> WorkOrder:
         current = self.get(key)
         status = "Done" if update.outcome == "resolved" else "In Progress"
