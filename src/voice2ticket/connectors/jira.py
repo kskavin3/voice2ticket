@@ -175,7 +175,7 @@ class JiraConnector:
             filters.append(f'summary ~ "{work_order_number}"')
         jql = " AND ".join(filters) + " ORDER BY updated DESC"
         query = {"jql": jql, "maxResults": 50 if title_pattern else 3,
-                 "fields": "summary,status,labels,description"}
+                 "fields": "summary,status,labels,description,assignee,priority"}
         matches = []
         while True:
             data = self._request("GET", "/rest/api/3/search/jql", query=query)
@@ -201,7 +201,7 @@ class JiraConnector:
         data = self._request(
             "GET",
             f"/rest/api/3/issue/{key}",
-            query={"fields": "summary,status,labels,description"},
+            query={"fields": "summary,status,labels,description,assignee,priority"},
         )
         return self._work_order(data)
 
@@ -348,6 +348,8 @@ class JiraConnector:
             asset=_label_value(labels, "asset"),
             labels=tuple(labels),
             description=_description(fields.get("description")).strip(),
+            assignee=(fields.get("assignee") or {}).get("displayName"),
+            priority=(fields.get("priority") or {}).get("name"),
         )
 
     @staticmethod

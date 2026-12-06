@@ -23,6 +23,9 @@ class WorkOrder:
     asset: str | None = None
     labels: tuple[str, ...] = field(default_factory=tuple)
     description: str = ""
+    assignee: str | None = None
+    priority: str | None = None
+    activity: dict | None = None
 
 
 @dataclass(frozen=True, slots=True)

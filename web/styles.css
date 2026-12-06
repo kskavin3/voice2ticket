@@ -138,6 +138,9 @@ h3 { font-size: 13px; font-weight: 650; color: var(--quiet); }
 #selected-ticket { margin-top: 8px; font-size: 17px; letter-spacing: -.02em; overflow-wrap: anywhere; }
 body[data-visit="idle"] #selected-ticket { color: #a1aec5; }
 #ticket-details { margin-top: 8px; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; }
+#ticket-history { margin-top: 16px; }
+#ticket-comments { max-height: 16rem; overflow-y: auto; }
+#ticket-comments p { white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; }
 .report-fields { margin-top: 10px; }
 .report-fields div { display: grid; grid-template-columns: minmax(70px, .85fr) minmax(0, 1.15fr); gap: 10px; padding-block: 7px; font-size: 14px; }
 .report-fields dd { text-align: right; overflow-wrap: anywhere; color: #d2dfff; }

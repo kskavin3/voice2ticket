@@ -19,6 +19,9 @@ class FakeConnector:
     def get(self, key):
         return WorkOrder(key, "Mylapore compressor", "To Do")
 
+    def recent_comments(self, key):
+        return {"comments": [], "total": 0}
+
     def available_transitions(self, key):
         return ["Done"]
 

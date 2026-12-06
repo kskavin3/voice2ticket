@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
@@ -12,8 +12,9 @@ from typing import Any
 
 from voice2ticket.action_log import ActionEvent
 from voice2ticket.approval import is_clear_approval
+from voice2ticket.connectors.base import WorkOrder
 from voice2ticket.languages import LANGUAGES
-from voice2ticket.connectors.jira import ProjectNotVisible
+from voice2ticket.connectors.jira import JiraError, ProjectNotVisible
 from voice2ticket.session import ApprovalRequiredError, NewOrderDraft, VisitState
 from voice2ticket.workflow import VisitWorkflow
 
@@ -33,7 +34,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "name": "search_work_orders",
         "description": (
             "Search up to three open work orders using any site, asset, or symptom "
-            "heard from the technician. This is read-only."
+            "heard from the technician. A single match opens immediately with ticket fields and recent activity in visit.selected_order. Multiple matches need a spoken choice. This is read-only in Jira."
         ),
         "parameters_json_schema": {
             "type": "object",
@@ -77,7 +78,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "name": "stage_update",
         "description": (
             "Save facts from the spoken visit report in server memory. Send only "
-            "fields stated by the technician or explicitly documented in comments the technician asked to use. Call again for corrections."
+            "fields stated by the technician or explicitly documented for this visit in the selected ticket or its activity. Call again for corrections."
         ),
         "parameters_json_schema": {
             "type": "object",
@@ -281,18 +282,28 @@ class VoiceToolExecutor:
             self.workflow.candidates.clear()
             orders = self.workflow.search_work_orders(**arguments)
             self.workflow.candidates.update(order.key for order in orders)
+            if len(orders) == 1:
+                order = orders[0]
+                if (self.workflow.session.state in {VisitState.IDLE, VisitState.MATCHED}
+                        or order.key == self.workflow.session.ticket_key):
+                    self._load_order(order)
             return [asdict(order) for order in orders]
         if name == "select_work_order":
             if self.workflow.selected_order and arguments.get("key") == self.workflow.session.ticket_key:
+                if self.workflow.selected_order.activity is None:
+                    self._load_order(self.workflow.selected_order)
                 return asdict(self.workflow.selected_order)
             if arguments.get("key") not in self.workflow.candidates:
                 raise ValueError("Select a work order returned by the latest search.")
-            return asdict(self.workflow.select_work_order(arguments["key"]))
+            return asdict(self._load_order(self.workflow.connector.get(arguments["key"])))
         if name == "read_ticket_comments":
             key = self.workflow.session.ticket_key
             if not key:
                 raise ValueError("Select the work order before reading its comments.")
-            return self.workflow.connector.recent_comments(key)
+            activity = self.workflow.connector.recent_comments(key)
+            if self.workflow.selected_order:
+                self.workflow.selected_order = replace(self.workflow.selected_order, activity=activity)
+            return activity
         if name == "draft_work_order":
             missing = self.workflow.stage_new_order(**arguments)
             return {"missing_fields": missing, "draft": self.workflow.session.draft.to_dict()}
@@ -314,3 +325,13 @@ class VoiceToolExecutor:
         if name == "restart_visit":
             return self.workflow.restart_visit()
         raise ValueError(f"Unknown voice tool: {name}")
+
+    def _load_order(self, order: WorkOrder) -> WorkOrder:
+        if order.key != self.workflow.session.ticket_key:
+            self.workflow.session.match_ticket(order.key)
+        try:
+            activity = self.workflow.connector.recent_comments(order.key)
+        except JiraError as error:
+            activity = {"comments": [], "error": str(error)}
+        self.workflow.selected_order = replace(order, activity=activity)
+        return self.workflow.selected_order

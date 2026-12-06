@@ -115,14 +115,17 @@ class JiraConnectorTests(unittest.TestCase):
         connector, transport = connector_with(
             (200, {"issues": [{"key": "FIELD-123", "fields": {"summary": "Work Order - 1234"}}],
                    "nextPageToken": "next"}),
-            (200, {"issues": [issue]}), (200, issue))
+            (200, {"issues": [issue]}), (200, {"fields": {"comment": {
+                "total": 1, "comments": [{"id": "4", "body": "Visit took two hours."}]}}}))
         tools = VoiceToolExecutor(VisitWorkflow(connector), [])
         search = tools.execute("search_work_orders", {"work_order_number": "123"})
         self.assertEqual([item["key"] for item in search["result"]], ["FIELD-47"])
-        selected = tools.execute("select_work_order", {"key": "FIELD-47"})["visit"]["selected_order"]
+        selected = search["visit"]["selected_order"]
+        self.assertEqual(search["visit"]["ticket_key"], "FIELD-47")
+        self.assertEqual(selected["activity"]["comments"][0]["body"], "Visit took two hours.")
         self.assertEqual(selected["summary"], summary)
         self.assertEqual(selected["description"], "Water hose\n10 units required")
-        for _, url, _, _ in transport.calls:
+        for _, url, _, _ in transport.calls[:-1]:
             self.assertIn("description", parse_qs(urlparse(url).query)["fields"][0])
 
     def test_invisible_project_is_distinct_from_no_match(self):

@@ -87,6 +87,13 @@ function renderMetrics() {
   if (responseMs !== null) ui.latency.textContent = translate("latency", {time: quantity(responseMs, "millisecond")});
 }
 
+function fieldsFromComment(comment) {
+  return ["work_done", "parts_used", "hours", "outcome", "followup"]
+    .filter(key => comment[key] != null)
+    .map(key => translate(key) + " · " + (key === "outcome" ? translate(comment[key]) : comment[key]))
+    .join("\n");
+}
+
 function renderVisit(visit = {}) {
   if (visit.language && Object.hasOwn(visitMessages, visit.language) && language !== visit.language) {
     language = visit.language;
@@ -100,8 +107,22 @@ function renderVisit(visit = {}) {
   ui.selected.textContent = visit.ticket_key || translate(visit.creating_order ? "draft_work_order" : "awaitMatch");
   const details = document.querySelector("#ticket-details");
   const order = visit.selected_order;
-  details.textContent = order ? [order.summary, order.description].filter(Boolean).join("\n") : "";
+  details.textContent = order ? [order.summary, order.description,
+    [order.status, order.priority, order.assignee].filter(Boolean).join(" · "),
+    [order.site, order.asset].filter(Boolean).join(" · ")].filter(Boolean).join("\n") : "";
   details.hidden = !details.textContent;
+  const activity = order?.activity;
+  const history = document.querySelector("#ticket-history");
+  history.hidden = !activity?.comments?.length && !activity?.error;
+  const comments = document.querySelector("#ticket-comments");
+  comments.replaceChildren();
+  if (activity?.error) comments.textContent = translate("historyUnavailable");
+  for (const comment of activity?.comments || []) {
+    const item = document.createElement("p");
+    item.textContent = comment.body ?? fieldsFromComment(comment);
+    if (comment.truncated) item.append("…");
+    comments.append(item);
+  }
   if (visit.ticket_key) ui.candidates.replaceChildren();
   label(document.querySelector("#draft-heading"), visit.creating_order ? "draft_work_order" : "report");
   const fields = visit.creating_order ? ["summary", "site", "description"] : ["work_done", "parts_used", "hours", "outcome", "followup"];
