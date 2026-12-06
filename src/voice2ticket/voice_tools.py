@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
 import json
 from time import perf_counter
 from typing import Any
@@ -11,7 +14,7 @@ from voice2ticket.action_log import ActionEvent
 from voice2ticket.approval import is_clear_approval
 from voice2ticket.languages import LANGUAGES
 from voice2ticket.connectors.jira import ProjectNotVisible
-from voice2ticket.session import ApprovalRequiredError, VisitState
+from voice2ticket.session import ApprovalRequiredError, NewOrderDraft, VisitState
 from voice2ticket.workflow import VisitWorkflow
 
 
@@ -141,16 +144,22 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
 
 
 class VoiceToolExecutor:
-    def __init__(self, workflow: VisitWorkflow, events: list[ActionEvent]) -> None:
+    def __init__(self, workflow: VisitWorkflow, events: list[ActionEvent],
+                 classifier: Callable[[str, str], Awaitable[bool]] | None = None) -> None:
         self.workflow = workflow
         self.events = events
         self.latest_user_transcript: str | None = None
         self._approval_turn: bool | None = None
         self._commit_attempted = False
+        self.classifier = classifier
+        self.audio_ended = False
+        self._turn_number = 0
         self.readback_delivered = workflow.session.state is VisitState.READBACK
 
     def start_audio_turn(self) -> None:
         session = self.workflow.session
+        self._turn_number += 1
+        self.audio_ended = False
         self.latest_user_transcript = None
         self._commit_attempted = False
         self.readback_delivered = False
@@ -164,12 +173,34 @@ class VoiceToolExecutor:
         """Consume the actual first technician utterance after a read-back."""
 
         self.latest_user_transcript = " ".join(filter(None, (self.latest_user_transcript, transcript)))
+        if self.classifier:
+            return  # Evaluate the full reply at the save decision or turn boundary.
         if self.workflow.session.state is VisitState.READBACK and self._approval_turn is not False:
             try:
                 self.workflow.session.accept_approval_turn(self.latest_user_transcript)
             except ApprovalRequiredError:
                 # A refusal, correction, or ambiguity safely returns to collection.
                 pass
+
+    async def resolve_spoken_approval(self) -> None:
+        session = self.workflow.session
+        text = self.latest_user_transcript
+        if (not self.classifier or not self.audio_ended or self._approval_turn is not True
+                or session.state is not VisitState.READBACK or not text or session.approval_quote):
+            return
+        turn_number = self._turn_number
+        approved = is_clear_approval(text)
+        if not approved:
+            action = "create the work order" if isinstance(session.draft, NewOrderDraft) else "save the visit report"
+            try:
+                approved = await asyncio.wait_for(self.classifier(text, action), timeout=10)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Approval interpretation unavailable: %s", type(error).__name__)
+        if session.state is VisitState.READBACK and self._turn_number == turn_number:
+            try:
+                session.apply_approval_decision(text, approved)
+            except ApprovalRequiredError:
+                pass  # Keep the draft open for clarification or corrections.
 
     def should_finish_voice_save(self) -> bool:
         session = self.workflow.session

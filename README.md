@@ -18,7 +18,9 @@ next utterance is an unambiguous approval.
 
 ## Create a work order by voice
 
-To open a work order, press **Talk** and say “Create a work order for a leaking pump at the Indiranagar site.” The assistant collects the title and site, reads back the draft, and asks for approval. Press **Talk** again and say “Yes, create it.” Jira assigns the issue key and the new order becomes the selected ticket for the visit. The configured project must support the Task issue type and the Jira identity must have Create Issues permission.
+To open a work order, press **Talk** and say “Create a work order for a leaking pump at the Indiranagar site.” The assistant collects the title and site, reads them back, and asks whether to create the order. Press **Talk** again and answer in your own words. For example, “That covers it, let’s get it logged” approves the draft. “Hang on, that’s the Whitefield site” corrects it. After approval, Jira assigns the issue key and the app selects the new order for the visit. The configured project must support the Task issue type and the Jira identity must have Create Issues permission.
+
+The same conversation works for saving visit reports. For replies the app cannot recognize locally, it sends the completed reply and the proposed action to Gemini for interpretation. In Google Cloud mode this uses `APPROVAL_MODEL` (default `gemini-3.5-flash-lite`) at `APPROVAL_LOCATION` (default `global`). Live audio continues to use `GOOGLE_CLOUD_LOCATION`. The session usage panel measures Live audio model usage only.
 
 ## Deploy on Vercel
 

@@ -1,7 +1,9 @@
 import unittest
 from dataclasses import dataclass, field
+from unittest.mock import AsyncMock
 
 from voice2ticket.connectors.base import WorkOrder, WorkOrderUpdate
+from voice2ticket.connectors.memory import MemoryConnector
 from voice2ticket.session import VisitState
 from voice2ticket.voice_tools import VoiceToolExecutor
 from voice2ticket.workflow import VisitWorkflow
@@ -36,6 +38,52 @@ def ready_executor():
     })
     executor.execute("read_back")
     return executor, connector
+
+
+class ConversationalApprovalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_conversational_reply_can_create_the_reviewed_order(self):
+        classifier = AsyncMock(return_value=True)
+        executor = VoiceToolExecutor(VisitWorkflow(MemoryConnector()), [], classifier)
+        executor.execute("draft_work_order", {"summary": "Inspect leaking hose", "site": "Indiranagar"})
+        executor.execute("read_back")
+        executor.start_audio_turn()
+        reply = "That covers it, let's get the job on the books."
+        executor.observe_final_transcript(reply)
+        executor.audio_ended = True
+        await executor.resolve_spoken_approval()
+        classifier.assert_awaited_once_with(reply, "create the work order")
+        self.assertTrue(executor.execute("commit_update")["ok"])
+        self.assertEqual(executor.workflow.session.state, VisitState.MATCHED)
+
+    async def test_conversational_assent_saves_once_with_the_actual_words(self):
+        executor, connector = ready_executor()
+        executor.classifier = AsyncMock(return_value=True)
+        executor.start_audio_turn()
+        reply = "That covers everything, let's get it filed."
+        executor.observe_final_transcript(reply)
+        await executor.resolve_spoken_approval()
+        executor.classifier.assert_not_called()
+        executor.audio_ended = True
+        await executor.resolve_spoken_approval()
+        executor.classifier.assert_awaited_once_with(reply, "save the visit report")
+        self.assertEqual(executor.workflow.session.approval_quote, reply)
+        self.assertTrue(executor.execute("commit_update")["ok"])
+        self.assertFalse(executor.execute("commit_update")["ok"])
+        self.assertEqual(len(connector.writes), 1)
+
+    async def test_correction_or_unavailable_interpreter_keeps_the_draft(self):
+        for failure in (None, TimeoutError()):
+            executor, connector = ready_executor()
+            executor.classifier = AsyncMock(return_value=False, side_effect=failure)
+            executor.start_audio_turn()
+            executor.observe_final_transcript("Yes")
+            executor.observe_final_transcript("but change the hours to two.")
+            executor.audio_ended = True
+            await executor.resolve_spoken_approval()
+            executor.classifier.assert_awaited_once_with("Yes but change the hours to two.", "save the visit report")
+            self.assertFalse(executor.execute("commit_update")["ok"])
+            self.assertIsNotNone(executor.workflow.session.draft)
+            self.assertFalse(connector.writes)
 
 
 class VoiceToolExecutorTests(unittest.TestCase):

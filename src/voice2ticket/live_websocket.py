@@ -26,7 +26,7 @@ async def bridge_live_websocket(
     await websocket.accept()
     try:
         async with backend.open(workflow.language) as live_session:
-            executor = VoiceToolExecutor(workflow, events)
+            executor = VoiceToolExecutor(workflow, events, getattr(backend, "approves_readback", None))
             await websocket.send_json(
                 {"type": "ready", "model": backend.model, "visit": executor.state_payload(),
                  "audio_protocol": "explicit-turns", "usage": workflow.usage.totals()}
@@ -83,6 +83,7 @@ async def _browser_to_live(websocket: WebSocket, session: LiveSession, executor:
                 recording = True
         elif command_type == "activity_end":
             if recording:
+                executor.audio_ended = True
                 await session.end_audio()
                 recording = False
         elif command_type == "close":
@@ -126,6 +127,8 @@ async def _live_to_browser(
             responses = []
             for call in event.data:
                 name = call.get("name", "")
+                if name == "commit_update":
+                    await executor.resolve_spoken_approval()
                 arguments = call.get("args") or call.get("arguments") or {}
                 result = await run_tool(name, arguments)
                 responses.append(
@@ -137,9 +140,12 @@ async def _live_to_browser(
             )
             continue
         if event.type == "turn_complete":
+            previous_state = executor.workflow.session.state
+            await executor.resolve_spoken_approval()
             # A confirmed voice command still saves if the model omits its tool call.
             if executor.should_finish_voice_save():
                 await run_tool("commit_update", {})
+            if executor.workflow.session.state != previous_state:
                 await websocket.send_json({"type": "workflow_state", "data": executor.state_payload()})
             executor.finish_audio_turn()
             if checkpoint:

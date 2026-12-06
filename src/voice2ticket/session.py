@@ -141,11 +141,13 @@ class VisitSession:
 
     def accept_approval_turn(self, transcript: str) -> None:
         """Consume the first user turn after read-back and validate approval."""
+        self.apply_approval_decision(transcript, is_clear_approval(transcript))
 
+    def apply_approval_decision(self, transcript: str, approved: bool) -> None:
         if self.state is not VisitState.READBACK:
             raise ApprovalRequiredError("Approval is valid only immediately after read-back.")
 
-        if not is_clear_approval(transcript):
+        if not approved or not transcript.strip():
             # Requiring another read-back prevents a later utterance from being
             # mistaken for the approval that was required on the next turn.
             self.state = VisitState.COLLECTING
