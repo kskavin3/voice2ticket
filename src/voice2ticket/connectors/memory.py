@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from threading import Lock
 
 from voice2ticket.connectors.base import WorkOrder, WorkOrderUpdate, numbered_title
 
@@ -37,6 +38,23 @@ class MemoryConnector:
             for key, site, asset, symptom in _DEMO_ORDERS
         }
         self.updates: dict[str, WorkOrderUpdate] = {}
+        self._created = {}
+        self._create_lock = Lock()
+
+    def find_created_order(self, operation_id):
+        key = self._created.get(operation_id)
+        return self.get(key) if key else None
+
+    def create_visit_order(self, operation_id, summary, site, description):
+        with self._create_lock:
+            previous = self.find_created_order(operation_id)
+            if previous:
+                return previous
+            key = f"FIELD-{len(self._orders) + 1}"
+            order = WorkOrder(key, summary, "To Do", site=site, description=description or "")
+            self._orders[key] = order
+            self._created[operation_id] = key
+            return order
 
     def search(self, site=None, asset=None, symptom=None, work_order_number=None) -> list[WorkOrder]:
         title_pattern = numbered_title(work_order_number) if work_order_number is not None else None

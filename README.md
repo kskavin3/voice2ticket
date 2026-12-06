@@ -16,6 +16,10 @@ The safety rule is enforced in application code: no connector may write to a
 ticket until the staged update has been read back and the technician's very
 next utterance is an unambiguous approval.
 
+## Create a work order by voice
+
+To open a work order, press **Talk** and say “Create a work order for a leaking pump at the Indiranagar site.” The assistant collects the title and site, reads back the draft, and asks for approval. Press **Talk** again and say “Yes, create it.” Jira assigns the issue key and the new order becomes the selected ticket for the visit. The configured project must support the Task issue type and the Jira identity must have Create Issues permission.
+
 ## Deploy on Vercel
 
 The frontend, FastAPI endpoints and live voice WebSocket run together in one Vercel project. Hosted visits use PostgreSQL so a new function instance can resume the same draft. Local development uses memory unless a database URL is configured.

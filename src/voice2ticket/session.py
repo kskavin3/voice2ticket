@@ -53,10 +53,24 @@ class VisitDraft:
 
 
 @dataclass(slots=True)
+class NewOrderDraft:
+    summary: str | None = None
+    site: str | None = None
+    description: str | None = None
+
+    def missing_fields(self) -> list[str]:
+        return [name for name in ("summary", "site") if not getattr(self, name)]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
 class VisitSession:
     state: VisitState = VisitState.IDLE
     ticket_key: str | None = None
-    draft: VisitDraft | None = None
+    draft: VisitDraft | NewOrderDraft | None = None
+    create_submitted: bool = False
     approval_quote: str | None = None
     _revision: int = 0
     _approved_revision: int | None = None
@@ -79,7 +93,9 @@ class VisitSession:
         if self.draft is None:
             raise InvalidTransitionError("A ticket must be matched first.")
 
-        allowed = set(VisitDraft.__dataclass_fields__)
+        if updates and self.create_submitted:
+            raise InvalidTransitionError("Check the pending creation before changing its details.")
+        allowed = set(self.draft.to_dict())
         unknown = set(updates) - allowed
         if unknown:
             raise ValueError(f"Unknown draft fields: {', '.join(sorted(unknown))}")
@@ -92,6 +108,8 @@ class VisitSession:
                     raise ValueError("Hours must be a number from 0 to 24.")
             elif not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must contain text.")
+            elif name == "summary" and len(value) > 255:
+                raise ValueError("Keep the work order title within 255 characters.")
             elif name == "outcome" and value not in ("resolved", "needs_followup"):
                 raise ValueError("Unknown visit outcome.")
 
@@ -158,6 +176,8 @@ class VisitSession:
         self.state = VisitState.IDLE
         self.ticket_key = None
         self.draft = None
+        self.create_submitted = False
+        self.operation_id = uuid4().hex
         self.approval_quote = None
         self._revision = 0
         self._approved_revision = None

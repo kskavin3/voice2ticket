@@ -31,6 +31,55 @@ def connector_with(*responses: tuple[int, Any]) -> tuple[JiraConnector, FakeTran
 
 
 class JiraConnectorTests(unittest.TestCase):
+    def test_voice_creates_one_jira_order_then_selects_it_for_the_visit(self):
+        from voice2ticket.voice_tools import VoiceToolExecutor
+        from voice2ticket.workflow import VisitWorkflow
+
+        issue = {"key": "FIELD-42", "fields": {"summary": "Inspect leak", "status": {"name": "To Do"}}}
+        connector, transport = connector_with((201, {"key": "FIELD-42"}), (200, issue))
+        executor = VoiceToolExecutor(VisitWorkflow(connector), [])
+        executor.start_audio_turn()
+        self.assertEqual(executor.execute("draft_work_order", {"summary": "Inspect leak"})["result"]["missing_fields"], ["site"])
+        self.assertFalse(executor.execute("read_back")["ok"])
+        executor.execute("draft_work_order", {"site": "Indiranagar"})
+        self.assertTrue(executor.execute("read_back")["ok"])
+        executor.observe_final_transcript("Yes")
+        self.assertFalse(executor.execute("commit_update")["ok"])
+        executor.start_audio_turn()
+        executor.observe_final_transcript("No, wait.")
+        self.assertFalse(executor.execute("commit_update")["ok"])
+        executor.execute("draft_work_order", {"description": "Inspect the pump"})
+        self.assertTrue(executor.execute("read_back")["ok"])
+        self.assertEqual(transport.calls, [])
+        executor.start_audio_turn()
+        executor.observe_final_transcript("Yes, create it.")
+        response = executor.execute("commit_update")
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(response["visit"]["ticket_key"], "FIELD-42")
+        self.assertEqual(response["visit"]["state"], "MATCHED")
+        self.assertFalse(executor.execute("commit_update")["ok"])
+        self.assertTrue(executor.execute("stage_update", {"hours": 2})["ok"])
+        self.assertEqual([c[0] for c in transport.calls], ["POST", "GET"])
+        fields = transport.calls[0][3]["fields"]
+        self.assertEqual(fields["summary"], "Inspect leak")
+        self.assertNotIn("voice2ticket_seed", fields["labels"])
+
+    def test_uncertain_creation_recovers_by_marker_without_another_post(self):
+        from voice2ticket.store import SessionStore, _snapshot, _restore
+        issue = {"key": "FIELD-42", "fields": {"summary": "Inspect pump"}}
+        connector, transport = connector_with((503, {}), (200, {"issues": []}), (200, {"issues": [issue]}))
+        _, record = SessionStore(connector).create()
+        wf = record.workflow
+        wf.stage_new_order(summary="Inspect pump", site="Indiranagar")
+        wf.read_back()
+        with self.assertRaises(JiraError):
+            wf.commit_update("I approve")
+        recovered = _restore(_snapshot(record), connector).workflow
+        with self.assertRaisesRegex(RuntimeError, "could not be confirmed"):
+            recovered.commit_approved_update()
+        self.assertEqual(recovered.commit_approved_update().key, "FIELD-42")
+        self.assertEqual([c[0] for c in transport.calls], ["POST", "GET", "GET"])
+
     def test_selected_ticket_comments_read_embedded_jira_report_without_writes(self):
         from voice2ticket.voice_tools import VoiceToolExecutor
         from voice2ticket.workflow import VisitWorkflow

@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from voice2ticket.connectors.base import WorkOrder, WorkOrderUpdate, numbered_title
+from voice2ticket.connectors.base import CreationRejected, WorkOrder, WorkOrderUpdate, numbered_title
 
 
 class JiraError(RuntimeError):
@@ -151,7 +151,10 @@ class JiraConnector:
             message = data
             if isinstance(data, dict):
                 message = data.get("errorMessages") or data.get("errors") or data
-            raise JiraError(f"Jira {method} {path} failed with HTTP {status}: {message}")
+            detail = f"Jira {method} {path} failed with HTTP {status}: {message}"
+            if method == "POST" and path == "/rest/api/3/issue" and status in (400, 401, 403, 404, 422, 429):
+                raise CreationRejected(detail)
+            raise JiraError(detail)
         return data
 
     def search(
@@ -161,8 +164,11 @@ class JiraConnector:
         symptom: str | None = None,
         work_order_number: str | None = None,
     ) -> list[WorkOrder]:
-        terms = [term for term in (site, asset, symptom) if term and term.strip()]
+        terms = [term for term in (asset, symptom) if term and term.strip()]
         filters = [f'project = "{_jql_text(self.project_key)}"', "statusCategory != Done"]
+        if site and site.strip():
+            term = _jql_text(site)
+            filters.append(f'(summary ~ "{term}" OR description ~ "{term}")')
         filters.extend(f'summary ~ "{_jql_text(term)}"' for term in terms)
         title_pattern = numbered_title(work_order_number) if work_order_number is not None else None
         if title_pattern:
@@ -264,6 +270,24 @@ class JiraConnector:
         elif progress == "reported":
             self._request("PUT", path, payload={"properties": complete}, expected=(204,))
         return self.get(key)
+
+    def find_created_order(self, operation_id):
+        data = self._request("GET", "/rest/api/3/search/jql", query={
+            "jql": f'project = "{_jql_text(self.project_key)}" AND labels = "v2t-{_jql_text(operation_id)}"',
+            "maxResults": 1, "fields": "summary,status,labels,description",
+        })
+        return self._work_order(data["issues"][0]) if data["issues"] else None
+
+    def create_visit_order(self, operation_id, summary, site, description):
+        body = f"Site: {site}"
+        if description:
+            body += f"\n{description}"
+        result = self._request("POST", "/rest/api/3/issue", payload={"fields": {
+            "project": {"key": self.project_key}, "issuetype": {"name": "Task"},
+            "summary": summary, "description": _adf_document(body),
+            "labels": ["voice2ticket", f"v2t-{operation_id}"],
+        }}, expected=(201,))
+        return self.get(result["key"])
 
     def create_work_order(
         self,

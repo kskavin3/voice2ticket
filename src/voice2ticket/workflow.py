@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from typing import Any
+from collections.abc import Callable
 
-from voice2ticket.connectors.base import WorkOrder, WorkOrderConnector, WorkOrderUpdate
-from voice2ticket.session import InvalidTransitionError, VisitSession
+from voice2ticket.connectors.base import CreationRejected, WorkOrder, WorkOrderConnector, WorkOrderUpdate
+from voice2ticket.session import InvalidTransitionError, NewOrderDraft, VisitSession, VisitState
 from voice2ticket.usage import VisitUsage
 
 
@@ -18,6 +19,15 @@ class VisitWorkflow:
     candidates: set[str] = field(default_factory=set)
     selected_order: WorkOrder | None = None
     usage: VisitUsage = field(default_factory=VisitUsage)
+    checkpoint: Callable[[], None] | None = None
+
+    def stage_new_order(self, **fields):
+        if self.session.state is VisitState.IDLE:
+            self.session.draft = NewOrderDraft()
+            self.session.state = VisitState.COLLECTING
+        if not isinstance(self.session.draft, NewOrderDraft):
+            raise InvalidTransitionError("Finish or cancel the active visit before creating another order.")
+        return self.session.stage_update(**fields)
 
     def search_work_orders(
         self,
@@ -53,6 +63,26 @@ class VisitWorkflow:
         """Write an update after the transcript observer accepted spoken approval."""
 
         self.session.assert_commit_allowed()
+        if isinstance(self.session.draft, NewOrderDraft):
+            session = self.session
+            if session.create_submitted:
+                order = self.connector.find_created_order(session.operation_id)
+                if order is None:
+                    raise InvalidTransitionError("Creation could not be confirmed. Check Jira before trying another order.")
+            else:
+                session.create_submitted = True
+                if self.checkpoint:
+                    self.checkpoint()
+                try:
+                    order = self.connector.create_visit_order(session.operation_id, **session.draft.to_dict())
+                except CreationRejected:
+                    session.create_submitted = False
+                    session.stage_update()
+                    raise
+            session.reset()
+            session.match_ticket(order.key)
+            self.selected_order = order
+            return order
         if self.session.ticket_key is None or self.session.draft is None:
             raise InvalidTransitionError("A ticket and staged update are required.")
 
@@ -80,6 +110,7 @@ class VisitWorkflow:
     def snapshot(self) -> dict[str, Any]:
         return {
             "language": self.language,
+            "creating_order": isinstance(self.session.draft, NewOrderDraft),
             "selected_order": asdict(self.selected_order) if self.selected_order else None,
             "state": self.session.state.value,
             "ticket_key": self.session.ticket_key,

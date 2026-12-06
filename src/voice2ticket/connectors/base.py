@@ -36,7 +36,15 @@ class WorkOrderUpdate:
     operation_id: str = field(default_factory=lambda: uuid4().hex)
 
 
+class CreationRejected(RuntimeError):
+    """The ticket system definitively rejected a create request."""
+
+
 class WorkOrderConnector(Protocol):
+    def create_visit_order(self, operation_id: str, summary: str, site: str, description: str | None) -> WorkOrder: ...
+
+    def find_created_order(self, operation_id: str) -> WorkOrder | None: ...
+
     def search(
         self,
         site: str | None = None,

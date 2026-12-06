@@ -24,6 +24,9 @@ _APPROVAL_PHRASES = {
     # English
     "yes",
     "yes do it",
+    "yes create it",
+    "create it",
+    "yes create the work order",
     "yes save it",
     "save it",
     "please save it",

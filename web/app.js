@@ -97,13 +97,14 @@ function renderVisit(visit = {}) {
   document.body.dataset.visit = state.toLowerCase();
   label(ui.state, state);
   delete ui.selected.dataset.i18n;
-  ui.selected.textContent = visit.ticket_key || translate("awaitMatch");
+  ui.selected.textContent = visit.ticket_key || translate(visit.creating_order ? "draft_work_order" : "awaitMatch");
   const details = document.querySelector("#ticket-details");
   const order = visit.selected_order;
   details.textContent = order ? [order.summary, order.description].filter(Boolean).join("\n") : "";
   details.hidden = !details.textContent;
   if (visit.ticket_key) ui.candidates.replaceChildren();
-  const fields = ["work_done", "parts_used", "hours", "outcome", "followup"];
+  label(document.querySelector("#draft-heading"), visit.creating_order ? "draft_work_order" : "report");
+  const fields = visit.creating_order ? ["summary", "site", "description"] : ["work_done", "parts_used", "hours", "outcome", "followup"];
   ui.draft.replaceChildren(...fields.map(field => {
     const value = visit.draft?.[field];
     const card = document.createElement("div");
@@ -214,6 +215,9 @@ function connectLiveSocket() {
     else if (message.type === "tool_result") {
       toolCount += 1; ui.tools.textContent = quantity(toolCount); addActivity(message.data.name, message.data.response);
       if (message.data.name === "search_work_orders" && message.data.response.ok) renderCandidates(message.data.response.result);
+      if (message.data.name === "commit_update" && message.data.response.ok && message.data.response.visit.state === "MATCHED") {
+        showMessage("orderCreated", message.data.response.visit.ticket_key);
+      }
       if (message.data.name === "restart_visit" && message.data.response.ok) {
         ui.candidates.replaceChildren();
         ui.message.classList.add("hidden");

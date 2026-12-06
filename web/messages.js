@@ -1,6 +1,11 @@
 // Keep labels separate from ticket identifiers, technician notes and transcripts.
 const visitMessages = {
   "en": {
+    "draft_work_order": "New work order",
+    "summary": "Title",
+    "site": "Site",
+    "description": "Description",
+    "orderCreated": "Work order {ticket} created.",
     "stopListening": "Stop hands-free listening",
     "processing": "Processing",
     "processLead": "Working on",
@@ -90,6 +95,11 @@ const visitMessages = {
     "unavailable": "Voice unavailable"
   },
   "hi": {
+    "draft_work_order": "नया कार्य आदेश",
+    "summary": "शीर्षक",
+    "site": "स्थान",
+    "description": "विवरण",
+    "orderCreated": "कार्य आदेश {ticket} बनाया गया।",
     "stopListening": "अपने आप सुनना बंद करें",
     "processing": "समझ रहा है",
     "processLead": "आपकी बात",
@@ -179,6 +189,11 @@ const visitMessages = {
     "unavailable": "आवाज़ सेवा अनुपलब्ध"
   },
   "kn": {
+    "draft_work_order": "ಹೊಸ ಕಾರ್ಯಾದೇಶ",
+    "summary": "ಶೀರ್ಷಿಕೆ",
+    "site": "ಸ್ಥಳ",
+    "description": "ವಿವರಣೆ",
+    "orderCreated": "ಕಾರ್ಯಾದೇಶ {ticket} ರಚಿಸಲಾಗಿದೆ.",
     "stopListening": "ಸ್ವಯಂಚಾಲಿತ ಆಲಿಸುವಿಕೆ ನಿಲ್ಲಿಸಿ",
     "processing": "ಪ್ರಕ್ರಿಯೆಯಲ್ಲಿದೆ",
     "processLead": "ನಿಮ್ಮ ಮಾತನ್ನು",
@@ -268,6 +283,11 @@ const visitMessages = {
     "unavailable": "ಧ್ವನಿ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ"
   },
   "ta": {
+    "draft_work_order": "புதிய பணி ஆணை",
+    "summary": "தலைப்பு",
+    "site": "இடம்",
+    "description": "விவரம்",
+    "orderCreated": "பணி ஆணை {ticket} உருவாக்கப்பட்டது.",
     "stopListening": "தானாகக் கேட்பதை நிறுத்தவும்",
     "processing": "செயலாக்கப்படுகிறது",
     "processLead": "உங்கள் கோரிக்கையைப்",
@@ -357,6 +377,11 @@ const visitMessages = {
     "unavailable": "குரல் சேவை கிடைக்கவில்லை"
   },
   "te": {
+    "draft_work_order": "కొత్త పని ఆర్డర్",
+    "summary": "శీర్షిక",
+    "site": "స్థలం",
+    "description": "వివరణ",
+    "orderCreated": "పని ఆర్డర్ {ticket} సృష్టించబడింది.",
     "stopListening": "స్వయంచాలకంగా వినడం ఆపండి",
     "processing": "పరిశీలిస్తోంది",
     "processLead": "మీ అభ్యర్థనను",
@@ -446,6 +471,11 @@ const visitMessages = {
     "unavailable": "స్వర సేవ అందుబాటులో లేదు"
   },
   "ml": {
+    "draft_work_order": "പുതിയ വർക്ക് ഓർഡർ",
+    "summary": "തലക്കെട്ട്",
+    "site": "സ്ഥലം",
+    "description": "വിവരണം",
+    "orderCreated": "വർക്ക് ഓർഡർ {ticket} സൃഷ്ടിച്ചു.",
     "stopListening": "സ്വയമേവ കേൾക്കുന്നത് നിർത്തൂ",
     "processing": "പരിശോധിക്കുന്നു",
     "processLead": "നിങ്ങളുടെ അഭ്യർത്ഥന",

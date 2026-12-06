@@ -78,6 +78,13 @@ class InstrumentedConnector:
     def recent_comments(self, key):
         return self._connector.recent_comments(key)
 
+    def create_visit_order(self, operation_id, **fields):
+        return self._call("create_visit_order", {"operation_id": operation_id, **fields},
+                          lambda: self._connector.create_visit_order(operation_id, **fields))
+
+    def find_created_order(self, operation_id):
+        return self._connector.find_created_order(operation_id)
+
     def available_transitions(self, key):
         return self._call(
             "available_transitions",

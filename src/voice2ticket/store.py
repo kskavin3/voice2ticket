@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from voice2ticket.action_log import ActionEvent, InstrumentedConnector
 from voice2ticket.connectors.base import WorkOrder, WorkOrderConnector, WorkOrderUpdate
 from voice2ticket.connectors.memory import MemoryConnector
-from voice2ticket.session import VisitDraft, VisitSession, VisitState
+from voice2ticket.session import NewOrderDraft, VisitDraft, VisitSession, VisitState
 from voice2ticket.usage import VisitUsage
 from voice2ticket.workflow import VisitWorkflow
 
@@ -78,12 +78,15 @@ def _restore(data, connector):
         # Demo tickets belong to the hosted visit, including on another worker.
         connector = MemoryConnector()
         for event in events:
+            if event.name == "create_visit_order" and not event.error:
+                connector.create_visit_order(**event.args)
             if event.name == "commit_update" and not event.error:
                 connector.apply_update(event.args["key"], WorkOrderUpdate(**event.args["update"]))
     session = dict(data["session"])
     session["state"] = VisitState(session["state"])
     if session["draft"] is not None:
-        session["draft"] = VisitDraft(**session["draft"])
+        draft_type = NewOrderDraft if "summary" in session["draft"] else VisitDraft
+        session["draft"] = draft_type(**session["draft"])
     workflow = VisitWorkflow(
         InstrumentedConnector(connector, events), session=VisitSession(**session),
         language=data["language"], candidates=set(data["candidates"]),
@@ -152,6 +155,7 @@ class PostgresSessionStore:
                            (Jsonb(_snapshot(record)), session_id))
 
             record.checkpoint = checkpoint
+            record.workflow.checkpoint = checkpoint
             try:
                 yield record
             finally:

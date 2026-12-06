@@ -57,6 +57,15 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "draft_work_order",
+        "description": "Start or correct a new Jira work order when the technician asks to create one. Stage only details they gave; ask for missing title or site. Writes only after read_back and a separate spoken approval via commit_update.",
+        "parameters_json_schema": {"type": "object", "properties": {
+            "summary": {"type": "string", "maxLength": 255},
+            "site": {"type": "string"},
+            "description": {"type": "string"},
+        }, "additionalProperties": False},
+    },
+    {
         "name": "read_ticket_comments",
         "description": "Read recent visible activity comments on the currently selected work order. Use to fetch visit details or fill the report from ticket history.",
         "parameters_json_schema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -106,7 +115,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "commit_update",
         "description": (
-            "Write the staged report to Jira. Call only after read_back and after the "
+            "Save the staged visit report or create the staged new work order in Jira. Call only after read_back and after the "
             "technician's very next spoken turn is a clear approval. The server uses "
             "the real transcript and rejects unsafe calls."
         ),
@@ -253,6 +262,9 @@ class VoiceToolExecutor:
             if not key:
                 raise ValueError("Select the work order before reading its comments.")
             return self.workflow.connector.recent_comments(key)
+        if name == "draft_work_order":
+            missing = self.workflow.stage_new_order(**arguments)
+            return {"missing_fields": missing, "draft": self.workflow.session.draft.to_dict()}
         if name == "stage_update":
             missing = self.workflow.stage_update(**arguments)
             return {"missing_fields": missing, "draft": self.workflow.session.draft.to_dict()}
