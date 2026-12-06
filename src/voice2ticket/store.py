@@ -8,6 +8,9 @@ from threading import Lock
 from uuid import uuid4
 
 from fastapi import HTTPException
+import psycopg
+from psycopg.errors import UndefinedTable
+from psycopg.types.json import Jsonb
 
 from voice2ticket.action_log import ActionEvent, InstrumentedConnector
 from voice2ticket.connectors.base import WorkOrder, WorkOrderConnector, WorkOrderUpdate
@@ -104,12 +107,9 @@ class PostgresSessionStore:
         self.url = url
 
     def _connect(self):
-        from psycopg import connect
-        return connect(self.url, autocommit=True, connect_timeout=8)
+        return psycopg.connect(self.url, autocommit=True, connect_timeout=8)
 
     def create(self, language="en"):
-        from psycopg.errors import UndefinedTable
-        from psycopg.types.json import Jsonb
         events = []
         record = SessionRecord(VisitWorkflow(InstrumentedConnector(self.connector, events),
                                              language=language), events)
@@ -142,7 +142,6 @@ class PostgresSessionStore:
 
     @contextmanager
     def write(self, session_id):
-        from psycopg.types.json import Jsonb
         with self._connect() as db:
             acquired, = db.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))",
                                    (session_id,)).fetchone()
