@@ -71,6 +71,7 @@ class VisitSession:
     ticket_key: str | None = None
     draft: VisitDraft | NewOrderDraft | None = None
     create_submitted: bool = False
+    report_submitted: bool = False
     approval_quote: str | None = None
     _revision: int = 0
     _approved_revision: int | None = None
@@ -95,6 +96,8 @@ class VisitSession:
 
         if updates and self.create_submitted:
             raise InvalidTransitionError("Check the pending creation before changing its details.")
+        if updates and self.report_submitted:
+            raise InvalidTransitionError("Check the pending visit report before changing its details.")
         allowed = set(self.draft.to_dict())
         unknown = set(updates) - allowed
         if unknown:
@@ -179,6 +182,7 @@ class VisitSession:
         self.ticket_key = None
         self.draft = None
         self.create_submitted = False
+        self.report_submitted = False
         self.operation_id = uuid4().hex
         self.approval_quote = None
         self._revision = 0

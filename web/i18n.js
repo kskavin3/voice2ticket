@@ -20,7 +20,7 @@ function translate(key, values = {}) {
 
 function label(element, key) {
   element.dataset.i18n = key;
-  const text = translate(key);
+  const text = translate(key, { provider: element.dataset.provider || "Jira" });
   if (element.textContent !== text) element.textContent = text;
 }
 

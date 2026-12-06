@@ -15,6 +15,7 @@ from voice2ticket.approval import is_clear_approval
 from voice2ticket.connectors.base import WorkOrder
 from voice2ticket.languages import LANGUAGES
 from voice2ticket.connectors.jira import JiraError, ProjectNotVisible
+from voice2ticket.connectors.fsm.common import ProviderError
 from voice2ticket.session import ApprovalRequiredError, NewOrderDraft, VisitState
 from voice2ticket.workflow import VisitWorkflow
 
@@ -33,8 +34,8 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "search_work_orders",
         "description": (
-            "Search up to three open work orders using any site, asset, or symptom "
-            "heard from the technician. A single match opens immediately with ticket fields and recent activity in visit.selected_order. Multiple matches need a spoken choice. This is read-only in Jira."
+            "Find up to three open work orders per connected system using any site, asset, or symptom "
+            "heard from the technician. A single match opens immediately with ticket fields and recent activity in visit.selected_order. Multiple matches need a spoken choice. This is read-only."
         ),
         "parameters_json_schema": {
             "type": "object",
@@ -62,7 +63,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "draft_work_order",
-        "description": "Start or correct a new Jira work order when the technician asks to create one. Stage only details they gave; ask for missing title or site. Writes only after read_back and a separate spoken approval via commit_update.",
+        "description": "Start or correct a new work order when the technician asks to create one. Stage only details they gave; ask for missing title or site. Writes only after read_back and a separate spoken approval via commit_update.",
         "parameters_json_schema": {"type": "object", "properties": {
             "summary": {"type": "string", "maxLength": 255},
             "site": {"type": "string"},
@@ -119,7 +120,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "commit_update",
         "description": (
-            "Save the staged visit report or create the staged new work order in Jira. Call only after read_back and after the "
+            "Save the staged visit report or create the staged new work order in the selected system. Call only after read_back and after the "
             "technician's very next spoken turn is a clear approval. The server uses "
             "the real transcript and rejects unsafe calls."
         ),
@@ -133,7 +134,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "name": "restart_visit",
         "description": (
             "Discard the current in-memory draft and return to the start after the "
-            "technician clearly asks to cancel or start over. Does not delete Jira data."
+            "technician clearly asks to cancel or start over. Does not delete ticket data."
         ),
         "parameters_json_schema": {
             "type": "object",
@@ -234,7 +235,7 @@ class VoiceToolExecutor:
             elif isinstance(caught, ApprovalRequiredError) and name == "commit_update":
                 response["code"] = "approvalRequired"
                 response["error"] = (
-                    "No Jira write was attempted. Check the returned visit. Apply any spoken "
+                    "No ticket write was attempted. Check the returned visit. Apply any spoken "
                     "correction or respect a refusal. For a save request, collect any missing "
                     "fields, then call read_back, speak its full result, and ask for approval "
                     "on the next Talk press."
@@ -246,7 +247,7 @@ class VoiceToolExecutor:
                     response["read_back"] = self._dispatch("read_back", {})
                     response["visit"] = self.state_payload()
                     response["error"] = (
-                        "No Jira write was attempted. A fresh read-back is ready. "
+                        "No ticket write was attempted. A fresh read-back is ready. "
                         "Speak every field in read_back now, then ask for approval on the next Talk press."
                     )
         self.events.append(
@@ -331,7 +332,7 @@ class VoiceToolExecutor:
             self.workflow.session.match_ticket(order.key)
         try:
             activity = self.workflow.connector.recent_comments(order.key)
-        except JiraError as error:
+        except (JiraError, ProviderError) as error:
             activity = {"comments": [], "error": str(error)}
         self.workflow.selected_order = replace(order, activity=activity)
         return self.workflow.selected_order

@@ -47,6 +47,18 @@ class InstrumentedConnector:
         self._record(name, args, result, started)
         return result
 
+    @property
+    def identity(self):
+        return getattr(self._connector, "identity", None)
+
+    def needs_report_checkpoint(self, key):
+        check = getattr(self._connector, "needs_report_checkpoint", None)
+        return bool(check and check(key))
+
+    def find_report(self, key, operation_id):
+        return self._call("find_report", {"key": key, "operation_id": operation_id},
+                          lambda: self._connector.find_report(key, operation_id))
+
     def _record(
         self,
         name: str,
@@ -84,6 +96,14 @@ class InstrumentedConnector:
 
     def find_created_order(self, operation_id):
         return self._connector.find_created_order(operation_id)
+
+    def recover_creation(self, operation_id, site):
+        recover = getattr(self._connector, "recover_creation", None)
+        return recover(operation_id, site) if recover else self.find_created_order(operation_id)
+
+    def creation_target(self, site):
+        target = getattr(self._connector, "creation_target", None)
+        return target(site) if target else None
 
     def available_transitions(self, key):
         return self._call(

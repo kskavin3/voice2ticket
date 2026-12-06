@@ -7,6 +7,7 @@ from typing import Any
 from collections.abc import Callable
 
 from voice2ticket.connectors.base import CreationRejected, WorkOrder, WorkOrderConnector, WorkOrderUpdate
+from voice2ticket.connectors.fsm.common import WriteRejected
 from voice2ticket.session import InvalidTransitionError, NewOrderDraft, VisitSession, VisitState
 from voice2ticket.usage import VisitUsage
 
@@ -51,7 +52,14 @@ class VisitWorkflow:
         return self.session.stage_update(**updates)
 
     def read_back(self) -> dict[str, Any]:
-        return self.session.read_back()
+        target = getattr(self.connector, "creation_target", None)
+        destination = None
+        if target and isinstance(self.session.draft, NewOrderDraft) and self.session.draft.site:
+            destination = target(self.session.draft.site)
+        result = self.session.read_back()
+        if destination:
+            result.update(provider=destination[0], site_defaults=destination[1])
+        return result
 
     def commit_update(self, approval_quote: str) -> WorkOrder:
         """Validate spoken approval, perform the connector write, then commit state."""
@@ -66,9 +74,11 @@ class VisitWorkflow:
         if isinstance(self.session.draft, NewOrderDraft):
             session = self.session
             if session.create_submitted:
-                order = self.connector.find_created_order(session.operation_id)
+                recover = getattr(self.connector, "recover_creation", None)
+                order = (recover(session.operation_id, session.draft.site) if recover
+                         else self.connector.find_created_order(session.operation_id))
                 if order is None:
-                    raise InvalidTransitionError("Creation could not be confirmed. Check Jira before trying another order.")
+                    raise InvalidTransitionError("Creation could not be confirmed. Check the ticket system before trying another order.")
             else:
                 session.create_submitted = True
                 if self.checkpoint:
@@ -96,7 +106,24 @@ class VisitWorkflow:
             approval_quote=self.session.approval_quote,
             operation_id=self.session.operation_id,
         )
-        work_order = self.connector.apply_update(self.session.ticket_key, update)
+        key = self.session.ticket_key
+        checkpoint_required = getattr(self.connector, "needs_report_checkpoint", None)
+        if self.session.report_submitted:
+            work_order = self.connector.find_report(key, update.operation_id)
+            if work_order is None:
+                raise InvalidTransitionError("The previous report submission could not be confirmed. Check the job history.")
+        else:
+            if checkpoint_required and checkpoint_required(key):
+                self.session.report_submitted = True
+                if self.checkpoint:
+                    self.checkpoint()
+            try:
+                work_order = self.connector.apply_update(key, update)
+            except WriteRejected:
+                self.session.report_submitted = False
+                self.session.stage_update()
+                raise
+        self.session.report_submitted = False
         self.session.mark_committed()
         self.selected_order = work_order
         return work_order

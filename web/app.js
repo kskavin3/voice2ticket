@@ -189,6 +189,7 @@ async function startSession() {
   const data = await api(`/api/sessions?language=${encodeURIComponent(language)}`, { method: "POST" });
   sessionId = data.session_id;
   sampleTickets = data.sample_tickets;
+  ui.connection.dataset.provider = data.ticket_system || "Jira";
   renderVisit({ state: data.state });
   ui.voiceButton.disabled = false;
   label(ui.voiceLabel, "start");

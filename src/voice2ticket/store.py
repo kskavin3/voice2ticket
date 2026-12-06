@@ -66,6 +66,7 @@ class SessionStore:
 def _snapshot(record):
     workflow = record.workflow
     return {
+        "connector_identity": getattr(workflow.connector, "identity", None),
         "session": asdict(workflow.session),
         "language": workflow.language,
         "candidates": sorted(workflow.candidates),
@@ -76,6 +77,8 @@ def _snapshot(record):
 
 
 def _restore(data, connector):
+    if data.get("connector_identity") != getattr(connector, "identity", None):
+        raise HTTPException(409, "This visit belongs to another ticket system. Start a new visit.")
     events = [ActionEvent(**event) for event in data["events"]]
     if isinstance(connector, MemoryConnector):
         # Demo tickets belong to the hosted visit, including on another worker.

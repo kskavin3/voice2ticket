@@ -36,3 +36,13 @@ test("region variants, preference order, fallback and interpolation", () => {
   assert.ok(saved.includes("FIELD-17"));
   assert.match(saved, /\p{Script=Malayalam}/u);
 });
+
+test("the localized connection badge names the configured ticket system", () => {
+  const element = { dataset: { provider: "Simpro" } };
+  context.label(element, "liveSession");
+  assert.ok(element.textContent.includes("Simpro"));
+  assert.match(element.textContent, /\p{Script=Malayalam}/u);
+  delete element.dataset.provider;
+  context.label(element, "liveSession");
+  assert.ok(element.textContent.includes("Jira"));
+});

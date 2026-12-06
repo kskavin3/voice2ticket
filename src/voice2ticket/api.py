@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from voice2ticket.store import PostgresSessionStore, SessionRecord, SessionStore
 from voice2ticket.connectors.base import WorkOrderConnector
+from voice2ticket.connectors.fsm.common import ProviderError
 from voice2ticket.connectors.jira import JiraConnector, JiraError, ProjectNotVisible
 from voice2ticket.connectors.memory import MemoryConnector
 from voice2ticket.live import LiveBackend, MockLiveBackend, build_live_backend
@@ -98,7 +99,8 @@ def create_app(
         session_id, record = store.create(language)
         return {"session_id": session_id, "state": record.workflow.session.state,
                 "model": selected_live_backend.model,
-                "sample_tickets": connector is None or isinstance(connector, MemoryConnector)}
+                "sample_tickets": connector is None or isinstance(connector, MemoryConnector),
+                "ticket_system": getattr(connector, "name", "Jira")}
 
     @app.websocket("/ws/live/{session_id}")
     async def live_socket(websocket: WebSocket, session_id: str) -> None:
@@ -175,6 +177,7 @@ def create_app(
 
         return JSONResponse(status_code=404, content={"detail": str(error)})
 
+    @app.exception_handler(ProviderError)
     @app.exception_handler(JiraError)
     async def jira_error(_request, error):
         from fastapi.responses import JSONResponse
@@ -212,7 +215,10 @@ def create_configured_app() -> FastAPI:
         os.getenv("JIRA_API_TOKEN"),
     )
     connector: WorkOrderConnector
-    if all(jira_values):
+    if fsm_config := os.getenv("VOICE2TICKET_FSM_CONFIG"):
+        from voice2ticket.connectors.fsm.router import load_router
+        connector = load_router(fsm_config)
+    elif all(jira_values):
         connector = JiraConnector(
             base_url=jira_values[0] or "",
             email=jira_values[1] or "",

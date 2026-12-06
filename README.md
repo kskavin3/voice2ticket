@@ -24,6 +24,8 @@ The same conversation works for saving visit reports. For replies the app cannot
 
 ## Deploy on Vercel
 
+Jira and sample tickets are the defaults. To connect ServiceNow FSM, Salesforce Field Service, ServiceTitan, Jobber, Simpro or Zoho FSM, see the [connector setup and sandbox checks](docs/fsm-connectors.md).
+
 The frontend, FastAPI endpoints and live voice WebSocket run together in one Vercel project. Hosted visits use PostgreSQL so a new function instance can resume the same draft. Local development uses memory unless a database URL is configured.
 
 1. Import [kskavin3/voice2ticket](https://github.com/kskavin3/voice2ticket) in [Vercel New Project](https://vercel.com/new). Select the repository root and the **FastAPI** framework preset. Keep the default build and output settings and enable **Fluid compute** for WebSockets.
